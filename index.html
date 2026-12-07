@@ -78,6 +78,9 @@ h3{font-size:1rem;margin:22px 0 8px;font-weight:600}
 /* בקרים */
 .controls{display:grid;gap:8px;grid-template-columns:1fr 1fr;margin-bottom:12px}
 .controls .full{grid-column:1/-1}
+.qhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:26px 0 8px}
+.qhead h2{margin:0}
+.qhead select{width:auto;min-width:190px}
 input,select,textarea{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
 textarea{resize:vertical;min-height:64px}
 .msel{width:100%;min-height:44px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;text-align:start;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -1294,8 +1297,21 @@ function renderQueue(m){
   ensureQueue().then(q => { if (S.tab === 'queue') drawQueue($('#main'), q); })
     .catch(e => { if (S.tab === 'queue') $('#main').innerHTML = '<h1>משימות גבייה להיום</h1><p class="err-msg">' + esc(e.message) + '</p>'; });
 }
+const Q_SORTS = [['rec', 'סדר מומלץ'], ['big', 'חוב גדול קודם'], ['old', 'חוב ישן קודם'], ['nopay', 'הכי הרבה זמן בלי תשלום']];
+function qSorted(items){
+  const k = S.qSort || 'rec';
+  if (k === 'rec') return items;
+  const d = v => v ? String(v) : '';
+  const a = items.slice();
+  if (k === 'big') a.sort((x, y) => (y.overdue || 0) - (x.overdue || 0));
+  else if (k === 'old') a.sort((x, y) => (d(x.oldest) || '9999').localeCompare(d(y.oldest) || '9999') || (y.overdue || 0) - (x.overdue || 0));
+  else if (k === 'nopay') a.sort((x, y) => d(x.lastPay).localeCompare(d(y.lastPay)) || (y.overdue || 0) - (x.overdue || 0));
+  return a;
+}
 function drawQueue(m, q){
-  const list = q.items;
+  if (S.qSort == null){ try { S.qSort = localStorage.getItem('qSort') || 'rec'; } catch(e){ S.qSort = 'rec'; } }
+  const list = qSorted(q.items);
+  const sortName = (Q_SORTS.find(o => o[0] === S.qSort) || Q_SORTS[0])[1];
   const shown = S.qShowAll ? list : list.slice(0, q.daily);
   const cnt = c => list.filter(x => x.cat === c).length;
   let html = `<h1>משימות גבייה להיום</h1>
@@ -1308,7 +1324,8 @@ function drawQueue(m, q){
       <div class="figure"><div class="k">בפיגור ולא משלמים</div><div class="v">${nf.format(cnt('unpaid'))}</div></div>
       <div class="figure"><div class="k">בפיגור אבל משלמים</div><div class="v">${nf.format(cnt('recon'))}</div></div>
     </div>
-    <h2>${S.qShowAll ? 'כל הרשימה' : 'מומלץ להיום'} (${shown.length}${S.qShowAll ? '' : ' מתוך ' + list.length})</h2>`;
+    <div class="qhead"><h2>${S.qShowAll ? 'כל הרשימה' : S.qSort === 'rec' ? 'מומלץ להיום' : 'הראשונים ברשימה'} (${shown.length}${S.qShowAll ? '' : ' מתוך ' + list.length})</h2>
+      <select id="qSort" aria-label="מיון המשימות">${Q_SORTS.map(o => `<option value="${o[0]}" ${o[0] === S.qSort ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>`;
   html += shown.length ? `<div class="list">${shown.map((x, i) => qRow(x, i)).join('')}</div>`
     : '<div class="empty-card">אין משימות פתוחות. כל הלקוחות בטיפול או בלי פיגור.</div>';
   if (list.length > q.daily) html += `<button class="btn secondary more" id="qAll">${S.qShowAll ? 'הצג רק את המומלץ להיום' : 'הצג את כל הרשימה (' + list.length + ')'}</button>`;
@@ -1320,6 +1337,7 @@ function drawQueue(m, q){
   si.oninput = () => { S.qQ = si.value; drawQueueSearch(m, q); };
   drawQueueSearch(m, q);
   if ($('#qAll')) $('#qAll').onclick = () => { S.qShowAll = !S.qShowAll; drawQueue(m, q); };
+  $('#qSort').onchange = e => { S.qSort = e.target.value; try { localStorage.setItem('qSort', S.qSort); } catch(err){} drawQueue(m, q); };
   bindQueueButtons(m, q);
 }
 function bindQueueButtons(root, q){
