@@ -1,0 +1,11 @@
+{
+  "name": "MTI סוכנים וגבייה",
+  "short_name": "MTI שטח",
+  "start_url": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "he",
+  "background_color": "#E8EEEF",
+  "theme_color": "#0B6670",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
