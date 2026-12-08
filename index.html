@@ -1287,7 +1287,7 @@ function qRow(x, i){
       <button class="btn small secondary" data-act="handle" data-c="${esc(x.cust)}">טיפלתי</button>
       <button class="btn small secondary" data-act="mail" data-c="${esc(x.cust)}">מייל חוב</button>
       <button class="btn small secondary" data-act="wa" data-c="${esc(x.cust)}">וואטסאפ</button>
-      <button class="btn small secondary" data-act="skip" data-c="${esc(x.cust)}">לא היום</button>
+      <button class="btn small secondary" data-act="remind" data-c="${esc(x.cust)}" title="תזכורת לטיפול עתידי">תזכורת</button>
     </div>
   </div>`;
 }
@@ -1345,7 +1345,7 @@ function bindQueueButtons(root, q){
     ev.stopPropagation();
     const x = q.items.find(y => y.cust === b.dataset.c);
     if (!x) return;
-    if (b.dataset.act === 'skip') quickLog(x, 'דחייה', addDays(S.data.today, 1), '', b);
+    if (b.dataset.act === 'remind') openRemind(x);
     else if (b.dataset.act === 'mail') openMail(x);
     else if (b.dataset.act === 'wa') openWa(x);
     else openHandle(x, b.dataset.act === 'paid' ? 'שולם' : '');
@@ -1454,6 +1454,38 @@ function openHandle(x, pre){
   if ($('#hCard')) $('#hCard').onclick = () => openStore(x.key);
   $('#hs').onclick = () => quickLog(x, $('#ho').value, $('#hd').value, $('#hn').value.trim(), $('#hs'), $('#ha').value);
 }
+/** תזכורת לטיפול עתידי: הלקוח יורד מהרשימה וחוזר אליה בתאריך שנבחר */
+function openRemind(x){
+  const today = S.data.today;
+  const picks = [['מחר', 1], ['בעוד שבוע', 7], ['בעוד שבועיים', 14], ['בעוד חודש', 30]];
+  const sheet = $('#sheet');
+  sheet.innerHTML = `
+    <div class="sheet-head">
+      <div class="st-main"><h2 id="sheetTitle">תזכורת לטיפול עתידי</h2><div class="st-sub">${esc(x.name)} · לקוח ${esc(x.cust)}${x.overdue ? ' · בפיגור ' + money(x.overdue) : ''}</div></div>
+      <button class="icon-btn" id="closeSheet" aria-label="סגירה">${ICON.close}</button>
+    </div>
+    <div class="sheet-body">
+      <div class="form">
+        <div class="chips" role="group" aria-label="בחירה מהירה">${picks.map(p => `<button class="chip" data-days="${p[1]}">${p[0]}</button>`).join('')}</div>
+        <label class="f">לחזור ללקוח בתאריך<input type="date" id="rd" min="${addDays(today, 1)}" max="${addDays(today, 120)}" value="${addDays(today, 7)}"></label>
+        <label class="f">על מה לחזור<textarea id="rn" rows="2" maxlength="300" placeholder="למשל: ביקש לחזור אליו אחרי החג, לבדוק אם הצ׳ק הגיע"></textarea></label>
+        <p class="count">הלקוח יורד מרשימת הגבייה ויחזור אליה בתאריך הזה, עם ההערה שכתבת. אם ישלם לפני כן, הוא פשוט לא יחזור.</p>
+        <button class="btn" id="rs">קבע תזכורת</button>
+      </div>
+    </div>`;
+  showSheet();
+  const sync = () => $$('.chip', sheet).forEach(c => c.setAttribute('aria-pressed', addDays(today, +c.dataset.days) === $('#rd').value));
+  $$('.chip', sheet).forEach(c => c.onclick = () => { $('#rd').value = addDays(today, +c.dataset.days); sync(); });
+  $('#rd').oninput = sync;
+  sync();
+  $('#closeSheet').onclick = closeSheet;
+  $('#rs').onclick = () => {
+    const d = $('#rd').value;
+    if (!d || d <= today) return toast('צריך לבחור תאריך עתידי', true);
+    if (d > addDays(today, 120)) return toast('אפשר לקבוע עד 120 יום קדימה', true);
+    quickLog(x, 'דחייה', d, $('#rn').value.trim() || 'תזכורת לטיפול', $('#rs'));
+  };
+}
 async function quickLog(x, outcome, until, note, btn, amount){
   btn.disabled = true;
   try {
@@ -1462,7 +1494,7 @@ async function quickLog(x, outcome, until, note, btn, amount){
     closeSheet();
     if (outcome === 'צ׳ק לאיסוף' || outcome === 'שולם') setData(await api('getData', S.cred));
     else { const y = window.scrollY; render(); window.scrollTo(0, y); }
-    toast(outcome === 'דחייה' ? x.name + ' יחזור לרשימה מחר' : outcome === 'צ׳ק לאיסוף' ? 'הצ׳ק נשלח לסוכן' : outcome === 'שולם' ? 'נשמר: ' + x.name + ' שילם' : 'נשמר');
+    toast(outcome === 'דחייה' ? x.name + ' יחזור לרשימה ב-' + shortDate(until) : outcome === 'צ׳ק לאיסוף' ? 'הצ׳ק נשלח לסוכן' : outcome === 'שולם' ? 'נשמר: ' + x.name + ' שילם' : 'נשמר');
   } catch(e){ btn.disabled = false; toast(e.message, true); }
 }
 
